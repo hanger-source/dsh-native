@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -8,7 +9,7 @@ import { NODE_REPL_TOOL_SPECS } from './tool-specs.js'
 
 const packageDirectory = dirname(fileURLToPath(import.meta.url))
 const dshHome = process.env.DSH_HOME || join(homedir(), '.dsh')
-const packageVersion = '0.2.0'
+const packageVersion = JSON.parse(readFileSync(join(packageDirectory, 'package.json'), 'utf8')).version
 
 function resolveRuntimeCommand() {
   const runtimeFiles = {

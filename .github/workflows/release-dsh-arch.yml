@@ -27,13 +27,18 @@ jobs:
       - name: Build pacman package
         run: |
           mkdir -p /tmp/dsh-arch-build
-          tar --exclude=node_modules --exclude=__pycache__ -czf /tmp/dsh-arch-build/dsh-desktop-source.tar.gz -C apps/dsh linux
+          tar --exclude=node_modules --exclude=__pycache__ -czf /tmp/dsh-arch-build/dsh-desktop-source.tar.gz -C apps dsh
           cp apps/dsh/linux/PKGBUILD /tmp/dsh-arch-build/
           chown -R builder:builder /tmp/dsh-arch-build
           sudo -u builder bash -c 'cd /tmp/dsh-arch-build && makepkg --noconfirm'
           pacman -U --noconfirm /tmp/dsh-arch-build/*.pkg.tar.zst
           desktop-file-validate /usr/share/applications/com.hanger.DSHDesktop.desktop
           python -m compileall -q /usr/lib/dsh-desktop/*.py
+          /usr/lib/dsh-desktop/node/bin/node --check /usr/lib/dsh-desktop/runtime.mjs
+      - name: Verify runtime update and process lifecycle
+        timeout-minutes: 35
+        run: |
+          /usr/lib/dsh-desktop/node/bin/node tests/desktop/runtime.integration.mjs /usr/lib/dsh-desktop
       - name: Verify real DSH process and native WebKit page
         timeout-minutes: 4
         run: |

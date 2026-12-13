@@ -14,4 +14,24 @@ MCP 返回图片时，插件通过 Cordis 的 `attachments` capability 将原始
 
 MCP runtime 从 OpenAI 官方 ChatGPT 桌面应用中提取，并按当前系统选择随插件固定的可执行文件。目前支持 macOS arm64、Windows x64 和 Linux x64；来源版本、校验信息和 SHA-256 记录在对应 `vendor/<platform>/manifest.json`。Linux 的 runtime 取自本地 ChatGPT Linux 应用包，使用原生 ELF 可执行文件，不需要用户另外安装 Node REPL；本地安装包未独立验证发布者签名。
 
-由仓库根目录的 **Hang DSH Plugins** 总 bundle 统一安装和装配，不面向用户单独安装。
+## 安装与管理
+
+在官方插件页单独添加本包。GitHub 安装地址：
+
+```text
+github:hanger-source/dsh-native#main&path:/plugins/node-repl
+```
+
+npm 包名为 `@hanger-source/dsh-node-repl`。发布到 npm 后也可直接通过包名安装。命令行明确指定实际使用的 profile：
+
+```bash
+dsh plugin --profile web add 'github:hanger-source/dsh-native#main&path:/plugins/node-repl'
+```
+
+不依赖总 bundle，不设置 DSH 版本号白名单或上限。官方插件页负责启停、卸载和版本更新。
+
+官方 MCP 连接器管理的是 Host 级连接，调用时不传递 Agent 身份。直接接入会让不同会话共享内核；本插件保留每个 Agent 的独立生命周期，通过插件页管理，不在全局 MCP 连接器列表里注册共享内核。
+
+## 发布
+
+推送 `dsh-node-repl-v<version>`，或手动运行 **Release DSH Plugin** 并选择 `node-repl`。版本来自本目录 `package.json`，与壳和余量插件独立。

@@ -1,16 +1,16 @@
 {
   "name": "@hanger-source/dsh-quota-monitor",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "DSH OpenCode Go 订阅用量与 DeepSeek 官方余额",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/hanger-source/hang-dsh-plugins.git",
+    "url": "git+https://github.com/hanger-source/dsh-native.git",
     "directory": "plugins/quota-monitor"
   },
-  "homepage": "https://github.com/hanger-source/hang-dsh-plugins/tree/main/plugins/quota-monitor#readme",
+  "homepage": "https://github.com/hanger-source/dsh-native/tree/main/plugins/quota-monitor#readme",
   "bugs": {
-    "url": "https://github.com/hanger-source/hang-dsh-plugins/issues"
+    "url": "https://github.com/hanger-source/dsh-native/issues"
   },
   "main": "index.js",
   "exports": {
@@ -19,6 +19,9 @@
     "./package.json": "./package.json"
   },
   "files": ["index.js", "client.js", "cordis.patch.yml"],
+  "scripts": {
+    "check": "node --check index.js && node --check client.js"
+  },
   "publishConfig": {
     "access": "public",
     "provenance": true

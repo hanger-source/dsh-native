@@ -5,15 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const patch = readFileSync(join(root, manifest.dsh.bundle.patch), 'utf8')
-
-const expected = [
-  ['hanger-conversation-experience', 'plugins/conversation-experience'],
-  ['hanger-quota-monitor', 'plugins/quota-monitor'],
-  ['hanger-node-repl', 'plugins/node-repl'],
-]
-
-for (const [id, directory] of expected) {
+for (const directory of manifest.workspaces) {
   const pluginRoot = join(root, directory)
   const plugin = JSON.parse(readFileSync(join(pluginRoot, 'package.json'), 'utf8'))
   if (!plugin.name || !plugin.version || !plugin.dsh?.bundle?.patch) {
@@ -21,9 +13,6 @@ for (const [id, directory] of expected) {
   }
   statSync(join(pluginRoot, plugin.main))
   statSync(join(pluginRoot, plugin.dsh.bundle.patch))
-  if (!patch.includes(`id: ${id}`) || !patch.includes(`./${directory}/index.js`)) {
-    throw new Error(`root bundle does not mount ${directory}`)
-  }
   if (plugin.dsh.client) {
     const clientExport = plugin.exports?.['./client']
     if (typeof clientExport !== 'string') throw new Error(`${directory} has no ./client export`)
@@ -48,4 +37,4 @@ for (const [platform, executable] of [
   }
 }
 
-console.log(`verified ${manifest.name}@${manifest.version} with ${expected.length} feature rows`)
+console.log(`已检查 ${manifest.name} 的 ${manifest.workspaces.length} 个独立插件及 Node REPL 运行时来源校验。`)

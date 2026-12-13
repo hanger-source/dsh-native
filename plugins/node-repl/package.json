@@ -1,8 +1,24 @@
 {
   "name": "@hanger-source/dsh-node-repl",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "DSH 持久 Node.js REPL 工具",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hanger-source/dsh-native.git",
+    "directory": "plugins/node-repl"
+  },
+  "homepage": "https://github.com/hanger-source/dsh-native/tree/main/plugins/node-repl#readme",
+  "bugs": {
+    "url": "https://github.com/hanger-source/dsh-native/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "check": "node --check index.js && node --check mcp-client.js && node --check result-adapter.js && node --check tool-specs.js"
+  },
   "type": "module",
   "main": "index.js",
   "exports": {

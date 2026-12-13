@@ -1,0 +1,131 @@
+name: Release DSH Plugin
+
+on:
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: '独立插件'
+        type: choice
+        options: [quota-monitor, node-repl]
+        required: true
+      version:
+        description: '对应插件 package.json 中的版本'
+        type: string
+        required: true
+  push:
+    tags: ['dsh-quota-monitor-v*', 'dsh-node-repl-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      plugin: ${{ steps.package.outputs.plugin }}
+      version: ${{ steps.package.outputs.version }}
+      tag: ${{ steps.package.outputs.tag }}
+      tarball: ${{ steps.package.outputs.tarball }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Resolve independent package
+        id: package
+        env:
+          INPUT_PLUGIN: ${{ inputs.plugin }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            case "$GITHUB_REF_NAME" in
+              dsh-quota-monitor-v*) plugin=quota-monitor ;;
+              dsh-node-repl-v*) plugin=node-repl ;;
+              *) exit 1 ;;
+            esac
+            version=${GITHUB_REF_NAME#dsh-$plugin-v}
+          else
+            plugin=$INPUT_PLUGIN
+            version=$INPUT_VERSION
+          fi
+          [[ "$plugin" == quota-monitor || "$plugin" == node-repl ]]
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+          test "$(jq -r .version "plugins/$plugin/package.json")" = "$version"
+          echo "plugin=$plugin" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=dsh-$plugin-v$version" >> "$GITHUB_OUTPUT"
+          npm run check
+          mkdir -p dist
+          npm pack "./plugins/$plugin" --pack-destination dist --json > dist/pack.json
+          echo "tarball=$(jq -r '.[0].filename' dist/pack.json)" >> "$GITHUB_OUTPUT"
+          cd dist
+          sha256sum *.tgz > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v6
+        with:
+          name: plugin-package
+          path: |
+            dist/*.tgz
+            dist/SHA256SUMS.txt
+  verify:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: plugin-package
+          path: dist
+      - name: Install current official Harness
+        run: npm install --global @deepseek-ai/dsh@next pnpm@11.24.0 --ignore-scripts --no-audit --no-fund
+      - name: Verify package independently
+        shell: bash
+        env:
+          PLUGIN: ${{ needs.prepare.outputs.plugin }}
+          TARBALL: ${{ needs.prepare.outputs.tarball }}
+        run: npm run verify:official -- --plugin "$PLUGIN" --spec "${{ github.workspace }}/dist/$TARBALL"
+  publish:
+    needs: [prepare, verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: plugin-package
+          path: dist
+      - name: Publish verified npm package
+        env:
+          TARBALL: ${{ needs.prepare.outputs.tarball }}
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+          npm publish "$TARBALL" --access public --provenance
+      - name: Publish independent GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          PLUGIN: ${{ needs.prepare.outputs.plugin }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          gh release create "$TAG" dist/*.tgz dist/SHA256SUMS.txt --target "$GITHUB_SHA" \
+            --title "DSH $PLUGIN $VERSION" --generate-notes --latest=false

@@ -29,10 +29,10 @@ class Desktop(Gtk.Application):
         self.origin = None
         self.loaded = False
         self.failed = False
-        self.runtime = Runtime(
-            lambda url: GLib.idle_add(self.ready, url),
-            lambda message: GLib.idle_add(self.error, message),
-        )
+        self.runtime = Runtime(lambda event: GLib.idle_add(self.runtime_event, event))
+        self.update_state = {"phase": "starting"}
+        self.manual_check = False
+        self.update_dialog = None
         self.connect("activate", self.activate_window)
         self.connect("shutdown", lambda *_: self.runtime.stop())
 
@@ -54,13 +54,40 @@ class Desktop(Gtk.Application):
         controls = Gtk.WindowControls(side=Gtk.PackType.END, halign=Gtk.Align.END,
                                      valign=Gtk.Align.CENTER, margin_end=8)
         controls.set_decoration_layout(":minimize,maximize,close")
-        self.titlebar.set_child(controls)
+        bar = Gtk.Box()
+        self.menu = Gtk.MenuButton(icon_name="open-menu-symbolic", margin_start=8)
+        popover = Gtk.Popover()
+        menu = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8,
+                       margin_top=12, margin_bottom=12, margin_start=12, margin_end=12)
+        self.update_label = Gtk.Label(label="正在启动…", xalign=0)
+        menu.append(self.update_label)
+        self.check_button = Gtk.Button(label="检查更新…", sensitive=False)
+        self.check_button.connect("clicked", self.check_updates)
+        menu.append(self.check_button)
+        self.channel_buttons = []
+        for channel, label in (("stable", "正式版"), ("preview", "预览版")):
+            button = Gtk.CheckButton(label=label)
+            if self.channel_buttons:
+                button.set_group(self.channel_buttons[0])
+            button.connect("toggled", self.channel_changed, channel)
+            self.channel_buttons.append(button)
+            menu.append(button)
+        popover.set_child(menu)
+        self.menu.set_popover(popover)
+        bar.append(self.menu)
+        self.update_button = Gtk.Button(label="有可用更新", visible=False)
+        self.update_button.connect("clicked", lambda *_: self.show_update())
+        bar.append(self.update_button)
+        bar.append(Gtk.Box(hexpand=True))
+        bar.append(controls)
+        self.titlebar.set_child(bar)
         self.content.add_overlay(self.titlebar)
         self.message = Gtk.Label(label="正在启动 DeepSeek Harness…", wrap=True, selectable=True)
         self.message.set_margin_start(32)
         self.message.set_margin_end(32)
         self.content.set_child(self.message)
         self.window.present()
+        self.window.connect("notify::is-active", lambda window, *_: self.runtime.command("wake") if window.is_active() and self.loaded else None)
         threading.Thread(target=self.runtime.start, daemon=True).start()
         GLib.timeout_add_seconds(90, self.startup_timeout)
 
@@ -101,6 +128,79 @@ class Desktop(Gtk.Application):
             self.error(f"DSH 启动超时。日志：{self.runtime.log_path}")
         return GLib.SOURCE_REMOVE
 
+    def runtime_event(self, event):
+        if event["type"] == "ready":
+            self.ready(event["url"])
+        elif event["type"] == "error":
+            self.error(event["message"])
+        elif event["type"] == "update":
+            self.update_state = event
+            phase = event["phase"]
+            self.updating_channel = True
+            for button, channel in zip(self.channel_buttons, ("stable", "preview")):
+                button.set_active(event["channel"] == channel)
+                button.set_sensitive(phase not in ("downloading", "ready", "installing", "checking"))
+            self.updating_channel = False
+            self.check_button.set_sensitive(phase != "installing")
+            self.update_label.set_text(f"Harness {event['currentVersion']}")
+            labels = {"available": "有可用更新", "downloading": "正在下载更新…", "ready": "重启并更新…", "installing": "正在更新…", "error": "更新失败"}
+            self.update_button.set_label(labels.get(phase, "检查更新…"))
+            self.update_button.set_visible(phase in labels)
+            if self.manual_check and phase != "checking":
+                self.manual_check = False
+                self.show_update()
+            elif phase == "ready" and not self.smoke:
+                self.show_update()
+        return GLib.SOURCE_REMOVE
+
+    def check_updates(self, *_):
+        self.menu.popdown()
+        if self.update_state["phase"] in ("downloading", "ready", "installing"):
+            self.show_update()
+        else:
+            self.manual_check = True
+            self.update_button.set_label("正在检查更新…")
+            self.update_button.set_visible(True)
+            self.runtime.command("check")
+
+    def channel_changed(self, button, channel):
+        if not getattr(self, "updating_channel", False) and button.get_active():
+            self.manual_check = True
+            self.runtime.command("channel", channel=channel)
+
+    def show_update(self):
+        if self.update_dialog:
+            return
+        state = self.update_state
+        phase = state["phase"]
+        version = state.get("version", "")
+        title, detail, buttons, action = "已是最新版本", f"当前 Harness 版本：{state.get('currentVersion', '')}", ["好"], None
+        if phase == "available":
+            title, detail, buttons, action = "有可用更新", f"Harness {version}\n当前版本：{state['currentVersion']}\n下载期间可以继续使用。", ["稍后", "下载更新"], "download"
+        elif phase == "ready":
+            title, detail, buttons, action = "更新已准备好", f"Harness {version}\n重启服务将中断正在运行的任务。未发送的输入请先保存。", ["稍后", "重启并更新"], "install"
+        elif phase == "downloading":
+            title, detail = "正在下载更新", f"Harness {version}\n你可以继续使用，下载完成后会通知你。"
+        elif phase == "installing":
+            title, detail = "正在更新", "正在重启 Harness 服务…"
+        elif phase == "checking":
+            title, detail = "正在检查更新", "请稍候…"
+        elif phase == "error":
+            title, detail = "更新失败", f"{state['message']}\n日志：{self.runtime.state}"
+        dialog = Gtk.AlertDialog(message=title, detail=detail, buttons=buttons,
+                                 cancel_button=0, default_button=len(buttons) - 1)
+        self.update_dialog = dialog
+
+        def chosen(dialog, result):
+            self.update_dialog = None
+            try:
+                response = dialog.choose_finish(result)
+                if action and response == 1 and self.update_state == state:
+                    self.runtime.command(action)
+            except GLib.Error:
+                pass
+        dialog.choose(self.window, None, chosen)
+
     def error(self, message):
         self.failed = True
         print(message, file=sys.stderr, flush=True)
@@ -114,10 +214,13 @@ class Desktop(Gtk.Application):
         if self.failed:
             return GLib.SOURCE_REMOVE
         self.origin = urlsplit(url)[:2]
+        if hasattr(self, "web"):
+            self.web.load_uri(url)
+            return GLib.SOURCE_REMOVE
         cache = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "dsh-desktop/webkit"
         session = WebKit.NetworkSession.new(str(self.runtime.data / "webkit"), str(cache))
         content_manager = WebKit.UserContentManager()
-        # The shell owns the viewport. Scrollable panels own their own overflow.
+        # 壳固定视口，各个页面面板负责自己的滚动。
         content_manager.add_style_sheet(WebKit.UserStyleSheet.new(f"""
             html {{
                 overflow: hidden !important;

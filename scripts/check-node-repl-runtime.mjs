@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const repoDir = resolve(fileURLToPath(new URL('..', import.meta.url)))
-const packageDir = resolve(process.argv[2] ?? repoDir)
+const pluginDir = resolve(process.argv[2] ?? join(repoDir, 'plugins/node-repl'))
 const runtimeFiles = {
   'darwin-arm64': 'node_repl',
   'win32-x64': 'node_repl.exe',
@@ -15,7 +15,6 @@ const platform = `${process.platform}-${process.arch}`
 const runtimeFile = runtimeFiles[platform]
 if (!runtimeFile) throw new Error(`node-repl runtime check does not support ${platform}`)
 
-const pluginDir = join(packageDir, 'plugins', 'node-repl')
 const command = join(pluginDir, 'vendor', platform, runtimeFile)
 accessSync(command)
 const { NODE_REPL_TOOL_SPECS } = await import(pathToFileURL(join(pluginDir, 'tool-specs.js')))

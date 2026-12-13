@@ -20,18 +20,24 @@
 
 ## 安装
 
-可作为独立插件安装，不需要安装 **Hang DSH Plugins** 总 bundle：
+在官方插件页添加 npm 包名 `@hanger-source/dsh-quota-monitor`，或指定 GitHub 子目录：
 
-```bash
-dsh plugin add @hanger-source/dsh-quota-monitor
+```text
+github:hanger-source/dsh-native#main&path:/plugins/quota-monitor
 ```
 
-也可以继续通过 `@hanger-source/hang-dsh-plugins` 总 bundle 统一安装；两种方式不要在同一个 profile 中重复启用。
+命令行需指定实际使用的 profile：
+
+```bash
+dsh plugin --profile web add @hanger-source/dsh-quota-monitor
+```
+
+插件独立安装和管理，不需要总 bundle。不设置 DSH 版本号上限。
 
 ## 发布
 
 包名：`@hanger-source/dsh-quota-monitor`
 
-版本由本目录的 `package.json` 独立管理。推送 `dsh-quota-monitor-v<version>` 标签，或在 GitHub Actions 手动运行 **Release DSH Quota Monitor**，会在独立 CI 通过后发布到 npm 并创建 GitHub Release。
+版本由本目录的 `package.json` 独立管理。推送 `dsh-quota-monitor-v<version>` 标签，或在 GitHub Actions 手动运行 **Release DSH Plugin** 并选择 `quota-monitor`，通过验证后发布到 npm 并创建 GitHub Release。
 
 Host 通过自己的 `/api/hanger/quota` 路由向 Client 返回 JSON，不依赖动态插件的 `harness.handle/host.call` 通道。

@@ -1,0 +1,83 @@
+name: Build DSH Desktop for macOS
+
+on:
+  pull_request:
+    paths: ['apps/dsh/**', 'tests/desktop/**', '.github/workflows/release-dsh-macos.yml']
+  push:
+    branches: [main]
+    paths: ['apps/dsh/**', 'tests/desktop/**', '.github/workflows/release-dsh-macos.yml']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: '发布经过检查的 macOS 安装包'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    strategy:
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Build native App
+        timeout-minutes: 20
+        run: |
+          mkdir -p dist
+          node apps/dsh/macos/build.mjs "$PWD/dist/DSH.app"
+      - name: Verify runtime update and process lifecycle
+        timeout-minutes: 35
+        run: |
+          dist/DSH.app/Contents/Resources/node/bin/node tests/desktop/runtime.integration.mjs "$PWD/dist/DSH.app/Contents/Resources"
+      - name: Verify native WebKit page
+        timeout-minutes: 4
+        run: |
+          DSH_HOME="$(mktemp -d)" dist/DSH.app/Contents/MacOS/DSHApp --smoke-test
+          codesign --verify --deep --strict dist/DSH.app
+      - name: Package App
+        run: |
+          architecture=$(uname -m)
+          version=$(node -p "require('./apps/dsh/desktop.json').version")
+          mkdir -p dist/dmg-root
+          ditto dist/DSH.app dist/dmg-root/DSH.app
+          ln -s /Applications dist/dmg-root/Applications
+          hdiutil create -volname 'DSH Desktop' -srcfolder dist/dmg-root -ov -format UDZO "dist/DSH-$version-macos-$architecture.dmg"
+          ditto -c -k --keepParent dist/DSH.app "dist/DSH-$version-macos-$architecture.zip"
+          cd dist
+          shasum -a 256 *.dmg *.zip > "SHA256SUMS-$(uname -m).txt"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: dsh-desktop-${{ matrix.os }}
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/SHA256SUMS-*.txt
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: macos
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: dsh-desktop-macos-*
+          merge-multiple: true
+          path: dist
+      - name: Publish macOS release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(node -p "require('./apps/dsh/desktop.json').version")
+          gh release create "dsh-app-v$version" dist/* --target "$GITHUB_SHA" --latest=false \
+            --title "DSH Desktop $version · macOS" --notes-file apps/dsh/README.md

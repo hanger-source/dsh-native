@@ -1,43 +1,24 @@
 {
-  "name": "@hanger-source/hang-dsh-plugins",
+  "name": "dsh-native",
   "version": "0.4.0",
-  "description": "Hang maintained plugins for the official DeepSeek Harness desktop app",
+  "description": "macOS 与 Linux 原生 Harness 壳，以及独立发布的余量和 Node REPL 插件",
   "license": "MIT",
-  "private": false,
+  "private": true,
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/hanger-source/hang-dsh-plugins.git"
+    "url": "git+https://github.com/hanger-source/dsh-native.git"
   },
-  "homepage": "https://github.com/hanger-source/hang-dsh-plugins#readme",
+  "homepage": "https://github.com/hanger-source/dsh-native#readme",
   "bugs": {
-    "url": "https://github.com/hanger-source/hang-dsh-plugins/issues"
+    "url": "https://github.com/hanger-source/dsh-native/issues"
   },
-  "publishConfig": {
-    "access": "public",
-    "registry": "https://registry.npmjs.org"
-  },
-  "files": [
-    "cordis.patch.yml",
-    "plugins/conversation-experience",
+  "workspaces": [
     "plugins/quota-monitor",
     "plugins/node-repl"
   ],
   "scripts": {
-    "check": "node scripts/check-package.mjs && npm --prefix plugins/conversation-experience run check && node --check plugins/quota-monitor/index.js && node --check plugins/quota-monitor/client.js && node --check plugins/node-repl/index.js && node --check plugins/node-repl/mcp-client.js && node --check plugins/node-repl/result-adapter.js && node --check plugins/node-repl/tool-specs.js",
+    "check": "node scripts/check-package.mjs && npm --prefix plugins/quota-monitor run check && npm --prefix plugins/node-repl run check && node --check apps/dsh/runtime.mjs && node --check apps/dsh/macos/build.mjs",
     "check:node-repl-runtime": "node scripts/check-node-repl-runtime.mjs",
-    "verify:official": "node scripts/verify-official-install.mjs"
-  },
-  "peerDependencies": {
-    "@deepseek-ai/dsh": ">=0.1.7-rc.1 <0.2.0 || 0.2.2-rc.5"
-  },
-  "peerDependenciesMeta": {
-    "@deepseek-ai/dsh": {
-      "optional": true
-    }
-  },
-  "dsh": {
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    }
+    "verify:official": "node scripts/verify-plugins.mjs"
   }
 }

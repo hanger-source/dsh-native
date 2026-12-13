@@ -1,4 +1,4 @@
-name: Verify Hang DSH Plugins
+name: Verify dsh-native Plugins
 
 on:
   pull_request:
@@ -32,5 +32,8 @@ jobs:
         run: npm run check
       - name: Install current official DSH toolchain
         run: npm install --global @deepseek-ai/dsh@next pnpm@11.24.0 --ignore-scripts --no-audit --no-fund
-      - name: Verify official bundle installation
+      - name: Verify independent plugin installations
         run: npm run verify:official
+      - name: Verify GitHub subdirectory installations
+        timeout-minutes: 15
+        run: npm run verify:official -- --github ${{ github.sha }}
