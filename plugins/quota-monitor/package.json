@@ -1,6 +1,6 @@
 {
   "name": "@hanger-source/dsh-quota-monitor",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "DSH OpenCode Go 订阅用量与 DeepSeek 官方余额",
   "license": "MIT",
   "repository": {

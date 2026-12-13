@@ -73,6 +73,22 @@ for (const plugin of selected) {
     if (!page.ok) throw new Error(`Host 返回 HTTP ${page.status}。`)
     const html = await page.text()
     if (plugin === 'quota-monitor' && !html.includes(manifest.name)) throw new Error('余量 Client 未进入页面运行图。')
+    if (plugin === 'quota-monitor') {
+      const endpoint = new URL('/api/hanger/quota?provider=deepseek&model=deepseek-chat', url)
+      const anonymous = await fetch(endpoint)
+      if (anonymous.status !== 401) throw new Error(`未登录的余量请求应返回 401，实际为 ${anonymous.status}。`)
+      const snapshotResponse = await fetch(endpoint, { headers: { cookie } })
+      if (!snapshotResponse.ok) throw new Error(`余量接口返回 HTTP ${snapshotResponse.status}。`)
+      const snapshot = await snapshotResponse.json()
+      if (snapshot.ok !== true || snapshot.value?.current?.provider !== 'deepseek'
+        || snapshot.value.entries?.length !== 1 || snapshot.value.entries[0].provider !== 'deepseek'
+        || !Number.isFinite(Date.parse(snapshot.value.capturedAt))) {
+        throw new Error('余量接口未返回当前模型的用量快照。')
+      }
+      const post = await fetch(endpoint, { method: 'POST', headers: { cookie } })
+      if (post.status !== 405) throw new Error(`余量接口应拒绝 POST，实际为 ${post.status}。`)
+      console.log('已验证真实余量请求、匿名访问拒绝和请求方法限制。')
+    }
     console.log(`已验证独立安装和真实 Host 启用：${manifest.name}，DSH ${dshManifest.version}`)
   } finally {
     clearTimeout(timeout)
