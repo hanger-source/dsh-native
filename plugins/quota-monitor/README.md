@@ -20,6 +20,8 @@
 
 ## 安装
 
+运行要求：**DSH ≥ 0.3.0-rc.1**，使用新版 WebServer 鉴权接口；不设置版本上限。
+
 在官方插件页添加 npm 包名 `@hanger-source/dsh-quota-monitor`，或指定 GitHub 子目录：
 
 ```text

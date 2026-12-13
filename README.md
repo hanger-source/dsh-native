@@ -15,6 +15,8 @@ DeepSeek Harness 的 macOS / Linux 原生桌面壳，以及两个可独立安装
 
 两个包各自安装、启停、升级和发布。根目录为私有开发工作区，不是 DSH bundle，也不发布 npm 总包。插件不设置 DSH 版本号白名单或版本上限。
 
+余量查询插件要求 **DSH ≥ 0.3.0-rc.1**，使用新版 WebServer 鉴权接口。
+
 在 Harness 的 **插件 → 添加插件** 中，可以输入已发布的 npm 包名，或用 GitHub 子目录地址安装：
 
 ```text
