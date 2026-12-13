@@ -4,7 +4,7 @@ import * as fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-if (process.platform !== 'darwin') throw new Error('macOS App 必须在 macOS 上构建。')
+if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('macOS App 必须在 Apple Silicon macOS 上构建。')
 const source = path.dirname(fileURLToPath(import.meta.url))
 const desktop = path.dirname(source)
 const metadata = JSON.parse(await fs.readFile(path.join(desktop, 'desktop.json'), 'utf8'))
@@ -35,6 +35,7 @@ await fs.cp(path.join(desktop, 'runtime'), path.join(resources, 'runtime'), {
   recursive: true, filter: filename => path.basename(filename) !== 'node_modules',
 })
 await fs.copyFile(path.join(desktop, 'runtime.mjs'), path.join(resources, 'runtime.mjs'))
+await fs.copyFile(path.join(desktop, 'preload.js'), path.join(resources, 'preload.js'))
 const node = path.join(resources, 'node/bin/node')
 const environment = { ...process.env, PATH: `${path.dirname(node)}:${process.env.PATH}` }
 run(node, [path.join(resources, 'node/lib/node_modules/npm/bin/npm-cli.js'), 'ci', '--omit=dev', '--no-audit', '--no-fund', '--registry=https://registry.npmjs.org'], {
@@ -58,8 +59,7 @@ await fs.writeFile(path.join(output, 'Contents/Info.plist'), `<?xml version="1.0
 <key>NSMicrophoneUsageDescription</key><string>允许 Harness 使用麦克风。</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 </dict></plist>\n`)
-const swiftArch = process.arch === 'arm64' ? 'arm64' : 'x86_64'
-run('swiftc', ['-O', '-swift-version', '5', '-target', `${swiftArch}-apple-macos13.0`, '-parse-as-library', '-o', path.join(executable, 'DSHApp'),
+run('swiftc', ['-O', '-swift-version', '5', '-target', 'arm64-apple-macos13.0', '-parse-as-library', '-o', path.join(executable, 'DSHApp'),
   path.join(source, 'DSHApp.swift'), path.join(source, 'Runtime.swift'), '-framework', 'AppKit', '-framework', 'WebKit'])
 const iconset = path.join(work, 'icon.iconset')
 await fs.mkdir(iconset)

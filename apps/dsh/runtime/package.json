@@ -1,6 +1,6 @@
 {
   "name": "dsh-desktop-runtime-seed",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "dependencies": {
     "@deepseek-ai/dsh": "0.2.2-rc.5",

@@ -48,10 +48,8 @@ jobs:
         run: |
           mkdir -p dist
           cp /tmp/dsh-arch-build/*.pkg.tar.zst dist/
-          cp /tmp/dsh-arch-build/dsh-desktop-source.tar.gz dist/
-          cp apps/dsh/linux/PKGBUILD apps/dsh/linux/README.md dist/
           cd dist
-          sha256sum *.pkg.tar.zst dsh-desktop-source.tar.gz PKGBUILD README.md > SHA256SUMS-arch.txt
+          sha256sum *.pkg.tar.zst > SHA256SUMS-arch.txt
           sha256sum -c SHA256SUMS-arch.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -78,6 +76,6 @@ jobs:
           package=$(basename dsh-desktop-*.pkg.tar.zst)
           version=${package#dsh-desktop-}
           version=${version%-x86_64.pkg.tar.zst}
-          gh release create "dsh-arch-v$version" ./* \
+          gh release create "dsh-arch-v$version" ./*.pkg.tar.zst \
             --target "$GITHUB_SHA" --latest=false \
-            --title "DSH Desktop $version · Arch Linux" --notes-file README.md
+            --title "DSH Desktop $version · Arch Linux" --notes 'GTK / WebKitGTK 原生壳；使用 Harness 官方侧栏更新入口，独立升级核心并保留用户数据和插件。'

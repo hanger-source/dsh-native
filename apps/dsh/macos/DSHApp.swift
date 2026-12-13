@@ -1,7 +1,7 @@
 import AppKit
 import WebKit
 
-final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private let runtime = Runtime()
     private var window: NSWindow!
     private var web: WKWebView!
@@ -12,7 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var alert: NSAlert?
     private var checkItem: NSMenuItem!
     private var channelItems: [NSMenuItem] = []
-    private var updateButton: NSButton!
+    private var openRequests: [Int] = []
+    private var channelRequest: Int?
     private var loaded = false
     private var failed = false
     private let smoke = CommandLine.arguments.contains("--smoke-test")
@@ -25,6 +26,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         window.title = "DeepSeek Harness"
         window.setFrameAutosaveName("DSHMainWindow")
         let config = WKWebViewConfiguration()
+        do {
+            let source = try String(contentsOf: Bundle.main.resourceURL!.appendingPathComponent("preload.js"), encoding: .utf8)
+            config.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            config.userContentController.add(self, name: "dshNative")
+        } catch { fatalError("无法读取原生 preload：\(error)") }
         web = WKWebView(frame: window.contentView!.bounds, configuration: config)
         web.autoresizingMask = [.width, .height]
         web.navigationDelegate = self
@@ -33,14 +39,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         status = NSTextField(wrappingLabelWithString: "正在启动 DeepSeek Harness…")
         status.frame = NSRect(x: 32, y: 32, width: 900, height: 80)
         window.contentView!.addSubview(status)
-        let accessory = NSTitlebarAccessoryViewController()
-        updateButton = NSButton(title: "有可用更新", target: self, action: #selector(showUpdate))
-        updateButton.bezelStyle = .rounded
-        updateButton.frame = NSRect(x: 0, y: 0, width: 150, height: 26)
-        updateButton.isHidden = true
-        accessory.view = updateButton
-        accessory.layoutAttribute = .right
-        window.addTitlebarAccessoryViewController(accessory)
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -116,14 +114,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 item.state = (item.representedObject as? String) == (event["channel"] as? String) ? .on : .off
                 item.isEnabled = !["checking", "downloading", "ready", "installing"].contains(phase)
             }
-            let titles = ["checking": "正在检查更新…", "available": "有可用更新", "downloading": "正在下载更新…", "ready": "重启并更新…", "installing": "正在更新…", "error": "更新失败"]
-            updateButton.title = titles[phase] ?? "检查更新…"
-            updateButton.isHidden = titles[phase] == nil || (phase == "checking" && !manualCheck)
+            sendBridge(["event": event])
+            if let request = channelRequest, phase != "checking" {
+                sendBridge(["id": request, "value": event])
+                channelRequest = nil
+            }
             if manualCheck && phase != "checking" {
                 manualCheck = false
                 showUpdate()
-            } else if phase == "ready" && !smoke { showUpdate() }
+            }
         default: break
+        }
+    }
+
+    private func sendBridge(_ message: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: message), let json = String(data: data, encoding: .utf8) else { return }
+        web.evaluateJavaScript("window.__dshNative?.receive(\(json))", completionHandler: nil)
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let frameURL = message.frameInfo.request.url, sameOrigin(frameURL),
+              let body = message.body as? [String: Any], let id = body["id"] as? Int, let action = body["action"] as? String else { return }
+        switch action {
+        case "status": sendBridge(["id": id, "value": update])
+        case "open": openRequests.append(id); showUpdate()
+        case "channel":
+            guard let channel = body["channel"] as? String, ["stable", "preview"].contains(channel), channelRequest == nil,
+                  !["downloading", "ready", "installing"].contains(update["phase"] as? String ?? "") else {
+                sendBridge(["id": id, "error": "请先完成当前更新。"]); return
+            }
+            channelRequest = id
+            runtime.command("channel", channel: channel)
+        case "openExternal":
+            guard let raw = body["url"] as? String, let url = URL(string: raw), url.scheme == "https", url.host != nil,
+                  url.user == nil, url.password == nil else { sendBridge(["id": id, "error": "无效外部地址"]); return }
+            NSWorkspace.shared.open(url)
+            sendBridge(["id": id])
+        default: sendBridge(["id": id, "error": "未知原生操作"])
         }
     }
 
@@ -138,8 +165,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     @objc private func checkUpdates() {
         if ["downloading", "ready", "installing"].contains(update["phase"] as? String ?? "") { showUpdate(); return }
         manualCheck = true
-        updateButton.title = "正在检查更新…"
-        updateButton.isHidden = false
         runtime.command("check")
     }
 
@@ -180,14 +205,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         case "error":
             dialog.messageText = "更新失败"
             dialog.informativeText = "\(update["message"] as? String ?? "")\n日志：\(runtime.state.path)"
+            action = "check"
         default: break
         }
-        dialog.addButton(withTitle: action == "download" ? "下载更新" : action == "install" ? "重启并更新" : "好")
+        dialog.addButton(withTitle: action == "download" ? "下载更新" : action == "install" ? "重启并更新" : action == "check" ? "重新检查" : "好")
         if action != nil { dialog.addButton(withTitle: "稍后").keyEquivalent = "\u{1b}" }
         alert = dialog
         dialog.beginSheetModal(for: window) { [weak self] response in
             guard let self else { return }
             self.alert = nil
+            for id in self.openRequests { self.sendBridge(["id": id]) }
+            self.openRequests.removeAll()
             if response == .alertFirstButtonReturn, let action, snapshot.isEqual(self.update as NSDictionary) { self.runtime.command(action) }
         }
     }
@@ -227,8 +255,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         loaded = true
         guard smoke else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-            webView.evaluateJavaScript("document.body.innerText") { value, error in
-                if error == nil, let text = value as? String, text.trimmingCharacters(in: .whitespacesAndNewlines).count >= 20 {
+            webView.evaluateJavaScript("JSON.stringify({text:document.body.innerText,carrier:window.dshDesktop?.protocolVersion})") { value, error in
+                if error == nil, let json = value as? String, let data = json.data(using: .utf8),
+                   let result = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                   result["carrier"] as? Int == 1, let text = result["text"] as? String,
+                   text.trimmingCharacters(in: .whitespacesAndNewlines).count >= 20 {
                     print("DSH_DESKTOP_SMOKE_OK")
                 } else { self.failed = true; fputs("页面没有渲染可见内容\n", stderr) }
                 NSApp.terminate(nil)

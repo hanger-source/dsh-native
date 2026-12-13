@@ -1,5 +1,5 @@
 pkgname=dsh-desktop
-pkgver=0.4.0
+pkgver=0.4.1
 pkgrel=1
 pkgdesc='DeepSeek Harness native GTK4/WebKitGTK desktop, without bundled Hang plugins'
 arch=('x86_64')
@@ -20,6 +20,7 @@ build() {
 package() {
   cd "$srcdir/dsh"
   install -Dm644 runtime.mjs "$pkgdir/usr/lib/dsh-desktop/runtime.mjs"
+  install -Dm644 preload.js "$pkgdir/usr/lib/dsh-desktop/preload.js"
   cp -a runtime "$pkgdir/usr/lib/dsh-desktop/runtime"
   cd linux
   install -Dm755 dsh-desktop "$pkgdir/usr/bin/dsh-desktop"

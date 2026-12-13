@@ -4,7 +4,7 @@ DeepSeek Harness 的 macOS / Linux 原生桌面壳，以及两个可独立安装
 
 桌面壳只负责原生窗口、菜单、导航和底层核心更新。业务页面、账号、模型和插件管理使用官方 DSH。macOS 为 AppKit / WKWebView，Arch Linux 为 GTK 4 / WebKitGTK，两端共用运行时，不默认安装本仓库插件。
 
-安装包与构建方式见 [桌面壳说明](apps/dsh/README.md) 和 [Arch Linux 安装说明](apps/dsh/linux/README.md)。底层 Harness 可以通过原生菜单检查、下载并独立更新，壳继续保留。
+安装包与构建方式见 [桌面壳说明](apps/dsh/README.md) 和 [Arch Linux 安装说明](apps/dsh/linux/README.md)。底层 Harness 通过官方侧栏更新入口下载并独立更新，壳继续保留。GitHub 仅发布 Linux 安装包和 Apple Silicon Mac DMG；插件只发布 npm。
 
 ## 独立插件
 

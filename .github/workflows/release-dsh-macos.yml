@@ -18,10 +18,7 @@ permissions:
 
 jobs:
   macos:
-    strategy:
-      matrix:
-        os: [macos-latest, macos-15-intel]
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -50,15 +47,13 @@ jobs:
           ditto dist/DSH.app dist/dmg-root/DSH.app
           ln -s /Applications dist/dmg-root/Applications
           hdiutil create -volname 'DSH Desktop' -srcfolder dist/dmg-root -ov -format UDZO "dist/DSH-$version-macos-$architecture.dmg"
-          ditto -c -k --keepParent dist/DSH.app "dist/DSH-$version-macos-$architecture.zip"
           cd dist
-          shasum -a 256 *.dmg *.zip > "SHA256SUMS-$(uname -m).txt"
+          shasum -a 256 *.dmg > "SHA256SUMS-$(uname -m).txt"
       - uses: actions/upload-artifact@v6
         with:
-          name: dsh-desktop-${{ matrix.os }}
+          name: dsh-desktop-macos-arm64
           path: |
             dist/*.dmg
-            dist/*.zip
             dist/SHA256SUMS-*.txt
   publish:
     if: github.event_name == 'workflow_dispatch' && inputs.publish
@@ -70,8 +65,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v6
         with:
-          pattern: dsh-desktop-macos-*
-          merge-multiple: true
+          name: dsh-desktop-macos-arm64
           path: dist
       - name: Publish macOS release
         env:
@@ -79,5 +73,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           version=$(node -p "require('./apps/dsh/desktop.json').version")
-          gh release create "dsh-app-v$version" dist/* --target "$GITHUB_SHA" --latest=false \
+          gh release create "dsh-app-v$version" dist/*.dmg --target "$GITHUB_SHA" --latest=true \
             --title "DSH Desktop $version · macOS" --notes-file apps/dsh/README.md

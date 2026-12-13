@@ -1,5 +1,6 @@
 #!/usr/bin/python
 """GTK 4 + WebKitGTK 6.0 的 DSH 原生 Linux 壳。"""
+import json
 import os
 from pathlib import Path
 import signal
@@ -31,8 +32,9 @@ class Desktop(Gtk.Application):
         self.failed = False
         self.runtime = Runtime(lambda event: GLib.idle_add(self.runtime_event, event))
         self.update_state = {"phase": "starting"}
-        self.manual_check = False
         self.update_dialog = None
+        self.open_requests = []
+        self.channel_request = None
         self.connect("activate", self.activate_window)
         self.connect("shutdown", lambda *_: self.runtime.stop())
 
@@ -55,29 +57,6 @@ class Desktop(Gtk.Application):
                                      valign=Gtk.Align.CENTER, margin_end=8)
         controls.set_decoration_layout(":minimize,maximize,close")
         bar = Gtk.Box()
-        self.menu = Gtk.MenuButton(icon_name="open-menu-symbolic", margin_start=8)
-        popover = Gtk.Popover()
-        menu = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8,
-                       margin_top=12, margin_bottom=12, margin_start=12, margin_end=12)
-        self.update_label = Gtk.Label(label="正在启动…", xalign=0)
-        menu.append(self.update_label)
-        self.check_button = Gtk.Button(label="检查更新…", sensitive=False)
-        self.check_button.connect("clicked", self.check_updates)
-        menu.append(self.check_button)
-        self.channel_buttons = []
-        for channel, label in (("stable", "正式版"), ("preview", "预览版")):
-            button = Gtk.CheckButton(label=label)
-            if self.channel_buttons:
-                button.set_group(self.channel_buttons[0])
-            button.connect("toggled", self.channel_changed, channel)
-            self.channel_buttons.append(button)
-            menu.append(button)
-        popover.set_child(menu)
-        self.menu.set_popover(popover)
-        bar.append(self.menu)
-        self.update_button = Gtk.Button(label="有可用更新", visible=False)
-        self.update_button.connect("clicked", lambda *_: self.show_update())
-        bar.append(self.update_button)
         bar.append(Gtk.Box(hexpand=True))
         bar.append(controls)
         self.titlebar.set_child(bar)
@@ -136,37 +115,40 @@ class Desktop(Gtk.Application):
         elif event["type"] == "update":
             self.update_state = event
             phase = event["phase"]
-            self.updating_channel = True
-            for button, channel in zip(self.channel_buttons, ("stable", "preview")):
-                button.set_active(event["channel"] == channel)
-                button.set_sensitive(phase not in ("downloading", "ready", "installing", "checking"))
-            self.updating_channel = False
-            self.check_button.set_sensitive(phase != "installing")
-            self.update_label.set_text(f"Harness {event['currentVersion']}")
-            labels = {"checking": "正在检查更新…", "available": "有可用更新", "downloading": "正在下载更新…", "ready": "重启并更新…", "installing": "正在更新…", "error": "更新失败"}
-            self.update_button.set_label(labels.get(phase, "检查更新…"))
-            self.update_button.set_visible(phase in labels and (phase != "checking" or self.manual_check))
-            if self.manual_check and phase != "checking":
-                self.manual_check = False
-                self.show_update()
-            elif phase == "ready" and not self.smoke:
-                self.show_update()
+            self.send_bridge({"event": event})
+            if self.channel_request is not None and phase != "checking":
+                self.send_bridge({"id": self.channel_request, "value": event})
+                self.channel_request = None
         return GLib.SOURCE_REMOVE
 
-    def check_updates(self, *_):
-        self.menu.popdown()
-        if self.update_state["phase"] in ("downloading", "ready", "installing"):
-            self.show_update()
-        else:
-            self.manual_check = True
-            self.update_button.set_label("正在检查更新…")
-            self.update_button.set_visible(True)
-            self.runtime.command("check")
+    def send_bridge(self, message):
+        if hasattr(self, "web"):
+            self.web.evaluate_javascript("window.__dshNative?.receive(" + json.dumps(message) + ")",
+                                         -1, None, None, None, None, None)
 
-    def channel_changed(self, button, channel):
-        if not getattr(self, "updating_channel", False) and button.get_active():
-            self.manual_check = True
-            self.runtime.command("channel", channel=channel)
+    def bridge_message(self, manager, value):
+        message = json.loads(value.to_json(0))
+        request, action = message["id"], message["action"]
+        if action == "status":
+            self.send_bridge({"id": request, "value": self.update_state})
+        elif action == "open":
+            self.open_requests.append(request)
+            self.show_update()
+        elif action == "channel" and message.get("channel") in ("stable", "preview"):
+            if self.channel_request is not None or self.update_state["phase"] in ("downloading", "ready", "installing"):
+                self.send_bridge({"id": request, "error": "请先完成当前更新。"})
+                return
+            self.channel_request = request
+            self.runtime.command("channel", channel=message["channel"])
+        elif action == "openExternal":
+            parts = urlsplit(message["url"])
+            if parts.scheme == "https" and parts.netloc and not parts.username and not parts.password:
+                Gio.AppInfo.launch_default_for_uri(message["url"], None)
+                self.send_bridge({"id": request})
+            else:
+                self.send_bridge({"id": request, "error": "无效外部地址"})
+        else:
+            self.send_bridge({"id": request, "error": "未知原生操作"})
 
     def show_update(self):
         if self.update_dialog:
@@ -186,13 +168,16 @@ class Desktop(Gtk.Application):
         elif phase == "checking":
             title, detail = "正在检查更新", "请稍候…"
         elif phase == "error":
-            title, detail = "更新失败", f"{state['message']}\n日志：{self.runtime.state}"
+            title, detail, buttons, action = "更新失败", f"{state['message']}\n日志：{self.runtime.state}", ["稍后", "重新检查"], "check"
         dialog = Gtk.AlertDialog(message=title, detail=detail, buttons=buttons,
                                  cancel_button=0, default_button=len(buttons) - 1)
         self.update_dialog = dialog
 
         def chosen(dialog, result):
             self.update_dialog = None
+            for request in self.open_requests:
+                self.send_bridge({"id": request})
+            self.open_requests.clear()
             try:
                 response = dialog.choose_finish(result)
                 if action and response == 1 and self.update_state == state:
@@ -220,6 +205,11 @@ class Desktop(Gtk.Application):
         cache = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "dsh-desktop/webkit"
         session = WebKit.NetworkSession.new(str(self.runtime.data / "webkit"), str(cache))
         content_manager = WebKit.UserContentManager()
+        content_manager.register_script_message_handler("dshNative", None)
+        content_manager.connect("script-message-received::dshNative", self.bridge_message)
+        content_manager.add_script(WebKit.UserScript.new(
+            Path(__file__).with_name("preload.js").read_text(),
+            WebKit.UserContentInjectedFrames.TOP_FRAME, WebKit.UserScriptInjectionTime.START, None, None))
         # 壳固定视口，各个页面面板负责自己的滚动。
         content_manager.add_style_sheet(WebKit.UserStyleSheet.new(f"""
             html {{
@@ -280,7 +270,7 @@ class Desktop(Gtk.Application):
 
     def check_page(self):
         self.web.evaluate_javascript(
-            "JSON.stringify({text:document.body.innerText, html:document.documentElement.outerHTML})",
+            "JSON.stringify({text:document.body.innerText, html:document.documentElement.outerHTML,carrier:window.dshDesktop?.protocolVersion})",
             -1, None, None, None, self.checked_page, None,
         )
         return GLib.SOURCE_REMOVE
@@ -291,6 +281,8 @@ class Desktop(Gtk.Application):
             value = json.loads(web.evaluate_javascript_finish(result).to_string())
             if len(value["text"].strip()) < 20:
                 raise RuntimeError("页面没有渲染可见内容")
+            if value.get("carrier") != 1:
+                raise RuntimeError("官方 Desktop 更新接口未接入")
             if "@hanger" in value["html"]:
                 raise RuntimeError("页面含有额外绑定的 Hang 插件")
             print("DSH_DESKTOP_SMOKE_OK", flush=True)
