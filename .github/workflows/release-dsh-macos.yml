@@ -38,6 +38,7 @@ jobs:
         timeout-minutes: 35
         run: |
           dist/DSH.app/Contents/Resources/node/bin/node tests/desktop/runtime.integration.mjs "$PWD/dist/DSH.app/Contents/Resources"
+          dist/DSH.app/Contents/Resources/node/bin/node tests/desktop/runtime.failure.integration.mjs "$PWD/dist/DSH.app/Contents/Resources"
       - name: Verify native WebKit page
         timeout-minutes: 4
         run: |

@@ -14,6 +14,7 @@
   const presentation = () => ({
     phase: snapshot.phase === 'starting' ? 'idle' : snapshot.phase,
     ...(snapshot.version ? { version: snapshot.version } : {}),
+    ...(snapshot.phase === 'downloading' && Number.isFinite(snapshot.percent) ? { percent: snapshot.percent } : {}),
     ...(snapshot.phase === 'error' ? { failure: snapshot.operation || 'check' } : {}),
   })
   const channelState = () => ({

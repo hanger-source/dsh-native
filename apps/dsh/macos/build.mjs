@@ -35,6 +35,7 @@ await fs.cp(path.join(desktop, 'runtime'), path.join(resources, 'runtime'), {
   recursive: true, filter: filename => path.basename(filename) !== 'node_modules',
 })
 await fs.copyFile(path.join(desktop, 'runtime.mjs'), path.join(resources, 'runtime.mjs'))
+await fs.copyFile(path.join(desktop, 'npm-progress.mjs'), path.join(resources, 'npm-progress.mjs'))
 await fs.copyFile(path.join(desktop, 'preload.js'), path.join(resources, 'preload.js'))
 const node = path.join(resources, 'node/bin/node')
 const environment = { ...process.env, PATH: `${path.dirname(node)}:${process.env.PATH}` }

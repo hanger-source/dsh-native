@@ -133,12 +133,16 @@ export class DesktopRuntime {
     return path.join(directory, 'node_modules/@deepseek-ai/dsh/lib/bin.js')
   }
 
-  async run(script, args, logName, directory = this.directory, timeoutMs = 120_000) {
+  async run(script, args, logName, directory = this.directory, timeoutMs = 120_000, onProgress) {
     if (this.stopping) throw new Error('窗口正在退出。')
-    const child = spawn(this.node, [script, ...args], {
-      cwd: directory, env: this.environment(directory), detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+    const imports = onProgress ? ['--import', pathToFileURL(path.join(this.resources, 'npm-progress.mjs')).href] : []
+    const child = spawn(this.node, [...imports, script, ...args], {
+      cwd: directory, env: this.environment(directory), detached: true,
+      stdio: ['ignore', 'pipe', 'pipe', ...(onProgress ? ['pipe'] : [])],
     })
     this.operations.add(child)
+    const progress = onProgress ? createInterface({ input: child.stdio[3] }) : undefined
+    progress?.on('line', line => onProgress(JSON.parse(line)))
     let output = ''
     let logWrites = Promise.resolve()
     const consume = (chunk, capture) => {
@@ -158,6 +162,7 @@ export class DesktopRuntime {
       return output
     } finally {
       clearTimeout(timer)
+      progress?.close()
       await logWrites
       this.operations.delete(child)
     }
@@ -222,7 +227,7 @@ export class DesktopRuntime {
   }
 
   async check(force = false) {
-    if (this.stopping || ['downloading', 'ready', 'installing'].includes(this.status.phase)) return this.status
+    if (this.stopping || ['downloading', 'verifying', 'ready', 'installing'].includes(this.status.phase)) return this.status
     if (this.checking) return this.checking
     if (!force && performance.now() < this.nextCheck) return this.status
     clearTimeout(this.timer)
@@ -265,7 +270,10 @@ export class DesktopRuntime {
       await writeJSON(path.join(directory, 'package.json'), { private: true, dependencies: {
         '@deepseek-ai/dsh': version, pnpm: seed.dependencies.pnpm,
       } })
-      await this.run(this.npm, ['install', '--omit=dev', '--no-audit', '--no-fund', `--registry=${registry}`], 'download', directory, 1_800_000)
+      await this.run(this.npm, ['install', '--omit=dev', '--no-audit', '--no-fund', `--registry=${registry}`,
+        '--fetch-retries=0', '--fetch-timeout=60000'], 'download', directory, 1_800_000,
+      ({ percent }) => this.publish('downloading', { version, percent }))
+      this.publish('verifying', { version })
       const installed = await this.packageVersion(directory)
       const reported = (await this.run(this.cli(directory), ['--version'], 'download', directory)).trim()
       if (installed !== version || reported !== version) throw new Error('下载后的 DSH 版本核验失败。')
@@ -299,6 +307,7 @@ export class DesktopRuntime {
       await this.stopServer()
       await this.log('updates', `启用失败：${error.message}\n`)
       this.publish('error', { operation: 'install', message: error.message })
+      this.send({ type: 'error', message: `更新后服务启动失败：${error.message}` })
     }
   }
 
@@ -310,7 +319,7 @@ export class DesktopRuntime {
       case 'install': return this.install()
       case 'channel': {
         if (!(command.channel in tags)) throw new Error('无效更新频道。')
-        if (['downloading', 'ready', 'installing'].includes(this.status.phase)) throw new Error('请先完成当前更新。')
+        if (['downloading', 'verifying', 'ready', 'installing'].includes(this.status.phase)) throw new Error('请先完成当前更新。')
         if (this.checking) await this.checking
         await writeJSON(this.settingsPath, { channel: command.channel })
         this.channel = command.channel

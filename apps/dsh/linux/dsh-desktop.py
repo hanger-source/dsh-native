@@ -135,7 +135,7 @@ class Desktop(Gtk.Application):
             self.open_requests.append(request)
             self.show_update()
         elif action == "channel" and message.get("channel") in ("stable", "preview"):
-            if self.channel_request is not None or self.update_state["phase"] in ("downloading", "ready", "installing"):
+            if self.channel_request is not None or self.update_state["phase"] in ("downloading", "verifying", "ready", "installing"):
                 self.send_bridge({"id": request, "error": "请先完成当前更新。"})
                 return
             self.channel_request = request
@@ -163,6 +163,8 @@ class Desktop(Gtk.Application):
             title, detail, buttons, action = "更新已准备好", f"Harness {version}\n重启服务将中断正在运行的任务。未发送的输入请先保存。", ["稍后", "重启并更新"], "install"
         elif phase == "downloading":
             title, detail = "正在下载更新", f"Harness {version}\n你可以继续使用，下载完成后会通知你。"
+        elif phase == "verifying":
+            title, detail = "正在校验更新", f"Harness {version}"
         elif phase == "installing":
             title, detail = "正在更新", "正在重启 Harness 服务…"
         elif phase == "checking":

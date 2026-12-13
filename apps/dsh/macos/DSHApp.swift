@@ -6,6 +6,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var window: NSWindow!
     private var web: WKWebView!
     private var status: NSTextField!
+    private var statusPanel: NSVisualEffectView!
+    private var spinner: NSProgressIndicator!
     private var origin: URL?
     private var update: [String: Any] = ["phase": "starting"]
     private var manualCheck = false
@@ -29,16 +31,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         do {
             let source = try String(contentsOf: Bundle.main.resourceURL!.appendingPathComponent("preload.js"), encoding: .utf8)
             config.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            config.userContentController.addUserScript(WKUserScript(source: """
+                (() => {
+                    let previous;
+                    const sync = () => {
+                        const source = document.documentElement.dataset.dsThemeSource;
+                        if (!['light', 'dark', 'system'].includes(source) || source === previous) return;
+                        previous = source;
+                        window.webkit.messageHandlers.dshNative.postMessage({action: 'appearance', source});
+                    };
+                    new MutationObserver(sync).observe(document.documentElement, {
+                        attributes: true, attributeFilter: ['data-ds-theme-source']
+                    });
+                    sync();
+                })();
+                """, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
             config.userContentController.add(self, name: "dshNative")
         } catch { fatalError("无法读取原生 preload：\(error)") }
         web = WKWebView(frame: window.contentView!.bounds, configuration: config)
         web.autoresizingMask = [.width, .height]
         web.navigationDelegate = self
         web.uiDelegate = self
+        web.underPageBackgroundColor = .windowBackgroundColor
         window.contentView!.addSubview(web)
+        statusPanel = NSVisualEffectView(frame: window.contentView!.bounds)
+        statusPanel.autoresizingMask = [.width, .height]
+        statusPanel.material = .windowBackground
+        statusPanel.blendingMode = .behindWindow
+        window.contentView!.addSubview(statusPanel)
+        spinner = NSProgressIndicator()
+        spinner.style = .spinning
+        spinner.controlSize = .regular
+        spinner.startAnimation(nil)
         status = NSTextField(wrappingLabelWithString: "正在启动 DeepSeek Harness…")
-        status.frame = NSRect(x: 32, y: 32, width: 900, height: 80)
-        window.contentView!.addSubview(status)
+        status.alignment = .center
+        status.font = .systemFont(ofSize: 14)
+        status.isSelectable = true
+        let stack = NSStackView(views: [spinner, status])
+        stack.orientation = .vertical
+        stack.alignment = .centerX
+        stack.spacing = 16
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        statusPanel.addSubview(stack)
+        let width = stack.widthAnchor.constraint(equalToConstant: 640)
+        width.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: statusPanel.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: statusPanel.centerYAnchor),
+            stack.widthAnchor.constraint(lessThanOrEqualTo: statusPanel.widthAnchor, constant: -64),
+            status.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            width,
+        ])
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -103,7 +146,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         case "ready":
             guard let raw = event["url"] as? String, let url = URL(string: raw), url.host == "127.0.0.1" else { return }
             origin = url
-            status.isHidden = true
+            loaded = false
+            failed = false
+            status.stringValue = "正在启动 DeepSeek Harness…"
+            spinner.startAnimation(nil)
+            statusPanel.isHidden = false
             web.load(URLRequest(url: url))
         case "error": showError(event["message"] as? String ?? "运行时错误")
         case "update":
@@ -112,7 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             checkItem.isEnabled = phase != "installing"
             for item in channelItems {
                 item.state = (item.representedObject as? String) == (event["channel"] as? String) ? .on : .off
-                item.isEnabled = !["checking", "downloading", "ready", "installing"].contains(phase)
+                item.isEnabled = !["checking", "downloading", "verifying", "ready", "installing"].contains(phase)
             }
             sendBridge(["event": event])
             if let request = channelRequest, phase != "checking" {
@@ -134,13 +181,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let frameURL = message.frameInfo.request.url, sameOrigin(frameURL),
-              let body = message.body as? [String: Any], let id = body["id"] as? Int, let action = body["action"] as? String else { return }
+              let body = message.body as? [String: Any], let action = body["action"] as? String else { return }
+        if action == "appearance" {
+            guard let source = body["source"] as? String, ["light", "dark", "system"].contains(source) else { return }
+            window.appearance = source == "system" ? nil : NSAppearance(named: source == "dark" ? .darkAqua : .aqua)
+            return
+        }
+        guard let id = body["id"] as? Int else { return }
         switch action {
         case "status": sendBridge(["id": id, "value": update])
         case "open": openRequests.append(id); showUpdate()
         case "channel":
             guard let channel = body["channel"] as? String, ["stable", "preview"].contains(channel), channelRequest == nil,
-                  !["downloading", "ready", "installing"].contains(update["phase"] as? String ?? "") else {
+                  !["downloading", "verifying", "ready", "installing"].contains(update["phase"] as? String ?? "") else {
                 sendBridge(["id": id, "error": "请先完成当前更新。"]); return
             }
             channelRequest = id
@@ -157,13 +210,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private func showError(_ message: String) {
         failed = true
         status.stringValue = message
-        status.isHidden = false
+        spinner.stopAnimation(nil)
+        statusPanel.isHidden = false
         fputs(message + "\n", stderr)
         if smoke { NSApp.terminate(nil) }
     }
 
     @objc private func checkUpdates() {
-        if ["downloading", "ready", "installing"].contains(update["phase"] as? String ?? "") { showUpdate(); return }
+        if ["downloading", "verifying", "ready", "installing"].contains(update["phase"] as? String ?? "") { showUpdate(); return }
         manualCheck = true
         runtime.command("check")
     }
@@ -196,6 +250,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         case "downloading":
             dialog.messageText = "正在下载更新"
             dialog.informativeText = "Harness \(version)\n你可以继续使用，下载完成后会通知你。"
+        case "verifying":
+            dialog.messageText = "正在校验更新"
+            dialog.informativeText = "Harness \(version)"
         case "installing":
             dialog.messageText = "正在更新"
             dialog.informativeText = "正在重启 Harness 服务…"
@@ -252,7 +309,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { showError(error.localizedDescription) }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { showError("页面进程退出，请重新启动。") }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard !failed else { return }
         loaded = true
+        spinner.stopAnimation(nil)
+        statusPanel.isHidden = true
         guard smoke else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
             webView.evaluateJavaScript("JSON.stringify({text:document.body.innerText,carrier:window.dshDesktop?.protocolVersion})") { value, error in
