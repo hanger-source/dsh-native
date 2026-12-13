@@ -37,7 +37,7 @@ node apps/dsh/macos/build.mjs "$PWD/dist/DSH.app"
 DSH_HOME="$(mktemp -d)" dist/DSH.app/Contents/MacOS/DSHApp --smoke-test
 ```
 
-构建产物携带经 SHA-256 校验的官方 Node.js、npm、pnpm 和 DSH，不依赖 Homebrew 或全局 Node。App 使用本地临时签名，不带 Apple Developer ID 或公证。Apple Silicon 构建与原生页面检查由 `release-dsh-macos.yml` 执行，手动选择发布后仅公开 ARM64 DMG。
+构建产物携带经 SHA-256 校验的官方 Node.js、npm、pnpm 和 DSH，不依赖 Homebrew 或全局 Node。App 使用本地临时签名，不带 Apple Developer ID 或公证。Apple Silicon 构建与原生页面检查由 `release-dsh-macos.yml` 执行，手动选择发布后仅公开 ARM64 DMG。镜像使用 HFS+ 和单线程 UDZO 最高级别压缩，发布前检查未引用数据、逐文件比较内容，并复制出 App 验证签名、启动和原生页面。仅重新打包时使用 `replace_existing` 替换同版本 DMG。
 
 Arch 安装包见 [Linux 说明](linux/README.md)。两端安装产物都可以运行真实核心更新试验：
 

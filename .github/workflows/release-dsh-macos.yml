@@ -12,6 +12,10 @@ on:
         description: '发布经过检查的 macOS 安装包'
         type: boolean
         default: false
+      replace_existing:
+        description: '重新打包：替换同版本的已发布 DMG'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -40,13 +44,11 @@ jobs:
           DSH_HOME="$(mktemp -d)" dist/DSH.app/Contents/MacOS/DSHApp --smoke-test
           codesign --verify --deep --strict dist/DSH.app
       - name: Package App
+        timeout-minutes: 15
         run: |
           architecture=$(uname -m)
           version=$(node -p "require('./apps/dsh/desktop.json').version")
-          mkdir -p dist/dmg-root
-          ditto dist/DSH.app dist/dmg-root/DSH.app
-          ln -s /Applications dist/dmg-root/Applications
-          hdiutil create -volname 'DSH Desktop' -srcfolder dist/dmg-root -ov -format UDZO "dist/DSH-$version-macos-$architecture.dmg"
+          python3 apps/dsh/macos/package.py dist/DSH.app "dist/DSH-$version-macos-$architecture.dmg"
           cd dist
           shasum -a 256 *.dmg > "SHA256SUMS-$(uname -m).txt"
       - uses: actions/upload-artifact@v6
@@ -71,7 +73,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          REPLACE_EXISTING: ${{ inputs.replace_existing }}
         run: |
           version=$(node -p "require('./apps/dsh/desktop.json').version")
-          gh release create "dsh-app-v$version" dist/*.dmg --target "$GITHUB_SHA" --latest=true \
-            --title "DSH Desktop $version · macOS" --notes-file apps/dsh/README.md
+          if [ "$REPLACE_EXISTING" = true ]; then
+            gh release upload "dsh-app-v$version" dist/*.dmg --clobber
+          else
+            gh release create "dsh-app-v$version" dist/*.dmg --target "$GITHUB_SHA" --latest=true \
+              --title "DSH Desktop $version · macOS" --notes-file apps/dsh/README.md
+          fi
