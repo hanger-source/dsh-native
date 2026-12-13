@@ -20,7 +20,7 @@ jobs:
     steps:
       - name: Install Arch build and desktop dependencies
         run: |
-          pacman -Syu --noconfirm git python-gobject gtk4 webkitgtk-6.0 xorg-server-xvfb xorg-xauth dbus sudo desktop-file-utils
+          pacman -Syu --noconfirm git python-gobject gtk4 webkitgtk-6.0 xorg-server-xvfb xorg-xauth xdotool dbus sudo desktop-file-utils
           useradd -m builder
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
       - uses: actions/checkout@v4
@@ -42,8 +42,10 @@ jobs:
       - name: Verify real DSH process and native WebKit page
         timeout-minutes: 4
         run: |
-          sudo -u builder env WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
+          sudo -u builder env GDK_BACKEND=x11 GTK_A11Y=none WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
             dbus-run-session -- xvfb-run -a python tests/linux/desktop_smoke.py
+          sudo -u builder env GDK_BACKEND=x11 GTK_A11Y=none WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
+            dbus-run-session -- xvfb-run -a -s '-screen 0 1400x1000x24' python tests/linux/sidebar_menu.py
       - name: Prepare release artifacts
         run: |
           mkdir -p dist

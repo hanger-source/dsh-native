@@ -225,7 +225,6 @@ class Desktop(Gtk.Application):
                 position: absolute !important;
                 inset: {TITLEBAR_HEIGHT}px 0 0 !important;
                 height: auto !important;
-                contain: layout;
                 overflow: clip !important;
             }}
         """, WebKit.UserContentInjectedFrames.TOP_FRAME, WebKit.UserStyleLevel.USER, None, None))
