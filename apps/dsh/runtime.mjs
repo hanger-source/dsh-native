@@ -124,7 +124,7 @@ export class DesktopRuntime {
     if (declared(manager) && await exists(path.join(profile, 'node_modules', manager, 'host/reconcile.js'))) names.push(manager)
     if (!names.length) return
     const backup = path.join(this.data, 'profile-backups', randomUUID())
-    await fs.cp(profile, backup, { recursive: true, mode: constants.COPYFILE_FICLONE })
+    await fs.cp(profile, backup, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE })
     await this.log('updates', `退出旧管理组件：${names.join(', ')}；profile 备份：${backup}\n`)
     await this.run(this.cli(), ['plugin', '--profile', 'web', 'remove', ...names], 'migration')
   }
