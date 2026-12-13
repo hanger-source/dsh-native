@@ -38,6 +38,6 @@ dsh plugin --profile web add @hanger-source/dsh-quota-monitor
 
 包名：`@hanger-source/dsh-quota-monitor`
 
-版本由本目录的 `package.json` 独立管理。推送 `dsh-quota-monitor-v<version>` 标签，或在 GitHub Actions 手动运行 **Release DSH Plugin** 并选择 `quota-monitor`，通过验证后发布到 npm 并创建 GitHub Release。
+版本由本目录的 `package.json` 独立管理。推送 `dsh-quota-monitor-v<version>` 标签，或在 GitHub Actions 手动运行 **Release DSH Plugin** 并选择 `quota-monitor`，通过验证后只发布到 npm。GitHub 仓库提供源码和子目录安装，不创建插件 Release。
 
 Host 通过自己的 `/api/hanger/quota` 路由向 Client 返回 JSON，不依赖动态插件的 `harness.handle/host.call` 通道。

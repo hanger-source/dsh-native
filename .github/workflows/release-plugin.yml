@@ -23,8 +23,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       plugin: ${{ steps.package.outputs.plugin }}
-      version: ${{ steps.package.outputs.version }}
-      tag: ${{ steps.package.outputs.tag }}
       tarball: ${{ steps.package.outputs.tarball }}
     steps:
       - uses: actions/checkout@v6
@@ -54,8 +52,6 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
           test "$(jq -r .version "plugins/$plugin/package.json")" = "$version"
           echo "plugin=$plugin" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=dsh-$plugin-v$version" >> "$GITHUB_OUTPUT"
           npm run check
           mkdir -p dist
           npm pack "./plugins/$plugin" --pack-destination dist --json > dist/pack.json
@@ -99,7 +95,7 @@ jobs:
     needs: [prepare, verify]
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
       id-token: write
     steps:
       - uses: actions/checkout@v6
@@ -119,13 +115,3 @@ jobs:
           cd dist
           sha256sum -c SHA256SUMS.txt
           npm publish "$TARBALL" --access public --provenance
-      - name: Publish independent GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.prepare.outputs.tag }}
-          PLUGIN: ${{ needs.prepare.outputs.plugin }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          gh release create "$TAG" dist/*.tgz dist/SHA256SUMS.txt --target "$GITHUB_SHA" \
-            --title "DSH $PLUGIN $VERSION" --generate-notes --latest=false

@@ -22,10 +22,11 @@ MCP runtime 从 OpenAI 官方 ChatGPT 桌面应用中提取，并按当前系统
 github:hanger-source/dsh-native#main&path:/plugins/node-repl
 ```
 
-npm 包名为 `@hanger-source/dsh-node-repl`。发布到 npm 后也可直接通过包名安装。命令行明确指定实际使用的 profile：
+npm 包名为 `@hanger-source/dsh-node-repl`，也可直接通过包名安装。命令行明确指定实际使用的 profile：
 
 ```bash
 dsh plugin --profile web add 'github:hanger-source/dsh-native#main&path:/plugins/node-repl'
+dsh plugin --profile web add @hanger-source/dsh-node-repl
 ```
 
 不依赖总 bundle，不设置 DSH 版本号白名单或上限。官方插件页负责启停、卸载和版本更新。
@@ -34,4 +35,4 @@ dsh plugin --profile web add 'github:hanger-source/dsh-native#main&path:/plugins
 
 ## 发布
 
-推送 `dsh-node-repl-v<version>`，或手动运行 **Release DSH Plugin** 并选择 `node-repl`。版本来自本目录 `package.json`，与壳和余量插件独立。
+推送 `dsh-node-repl-v<version>`，或手动运行 **Release DSH Plugin** 并选择 `node-repl`。版本来自本目录 `package.json`，与壳和余量插件独立。产物只发布到 npm，不创建插件 GitHub Release。

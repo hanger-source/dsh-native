@@ -59,7 +59,7 @@ npm run verify:official -- --github <完整的40位commit>
 
 ## 发布
 
-`Release DSH Plugin` 工作流按插件单独打包，在 macOS、Windows、Linux 上分别安装到当前 `@deepseek-ai/dsh@next` 并运行验证，然后发布该插件的 npm 包与 GitHub Release。手动选择插件与版本，或推送对应标签：
+`Release DSH Plugin` 工作流按插件单独打包，在 macOS、Windows、Linux 上分别安装到当前 `@deepseek-ai/dsh@next` 并运行验证，然后只发布该插件的 npm 包，不创建插件 GitHub Release。手动选择插件与版本，或推送对应标签：
 
 - `dsh-quota-monitor-v<version>`
 - `dsh-node-repl-v<version>`
