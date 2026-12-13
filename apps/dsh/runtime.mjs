@@ -7,6 +7,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { createShortcuts } from './shortcuts.mjs'
 
 const registry = 'https://registry.npmjs.org'
 const tags = { stable: 'latest', preview: 'next' }
@@ -215,6 +216,8 @@ export class DesktopRuntime {
   }
 
   async stopServer() {
+    this.shortcuts?.dispose()
+    this.shortcuts = undefined
     const child = this.server
     this.server = undefined
     if (!child) return
@@ -312,6 +315,17 @@ export class DesktopRuntime {
   }
 
   async command(command) {
+    if (command.action === 'shortcuts') {
+      try {
+        this.shortcuts ??= await createShortcuts(this.directory, this.data, this.send)
+        const value = await this.shortcuts.command(command)
+        this.send({ type: 'bridge', id: command.id, value })
+      } catch (error) {
+        await this.log('shortcuts', `快捷键操作失败：${error.stack}\n`)
+        this.send({ type: 'bridge', id: command.id, error: error.message })
+      }
+      return
+    }
     switch (command.action) {
       case 'check': return this.check(true)
       case 'wake': return this.check()
@@ -333,6 +347,7 @@ export class DesktopRuntime {
   async stop() {
     if (this.stopping) return
     this.stopping = true
+    this.shortcuts?.dispose()
     clearTimeout(this.timer)
     for (const child of this.operations) this.killGroup(child, 'SIGKILL')
     await this.stopServer()

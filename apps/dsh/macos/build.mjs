@@ -36,7 +36,9 @@ await fs.cp(path.join(desktop, 'runtime'), path.join(resources, 'runtime'), {
 })
 await fs.copyFile(path.join(desktop, 'runtime.mjs'), path.join(resources, 'runtime.mjs'))
 await fs.copyFile(path.join(desktop, 'npm-progress.mjs'), path.join(resources, 'npm-progress.mjs'))
+await fs.copyFile(path.join(desktop, 'shortcuts.mjs'), path.join(resources, 'shortcuts.mjs'))
 await fs.copyFile(path.join(desktop, 'preload.js'), path.join(resources, 'preload.js'))
+await fs.copyFile(path.join(source, 'window.js'), path.join(resources, 'window.js'))
 const node = path.join(resources, 'node/bin/node')
 const environment = { ...process.env, PATH: `${path.dirname(node)}:${process.env.PATH}` }
 run(node, [path.join(resources, 'node/lib/node_modules/npm/bin/npm-cli.js'), 'ci', '--omit=dev', '--no-audit', '--no-fund', '--registry=https://registry.npmjs.org'], {
@@ -61,7 +63,8 @@ await fs.writeFile(path.join(output, 'Contents/Info.plist'), `<?xml version="1.0
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 </dict></plist>\n`)
 run('swiftc', ['-O', '-swift-version', '5', '-target', 'arm64-apple-macos13.0', '-parse-as-library', '-o', path.join(executable, 'DSHApp'),
-  path.join(source, 'DSHApp.swift'), path.join(source, 'Runtime.swift'), '-framework', 'AppKit', '-framework', 'WebKit'])
+  path.join(source, 'DSHApp.swift'), path.join(source, 'Runtime.swift'), path.join(source, 'Keyboard.swift'),
+  '-framework', 'AppKit', '-framework', 'WebKit'])
 const iconset = path.join(work, 'icon.iconset')
 await fs.mkdir(iconset)
 for (const size of [16, 32, 128, 256, 512]) {

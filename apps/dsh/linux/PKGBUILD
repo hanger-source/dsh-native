@@ -21,6 +21,7 @@ package() {
   cd "$srcdir/dsh"
   install -Dm644 runtime.mjs "$pkgdir/usr/lib/dsh-desktop/runtime.mjs"
   install -Dm644 npm-progress.mjs "$pkgdir/usr/lib/dsh-desktop/npm-progress.mjs"
+  install -Dm644 shortcuts.mjs "$pkgdir/usr/lib/dsh-desktop/shortcuts.mjs"
   install -Dm644 preload.js "$pkgdir/usr/lib/dsh-desktop/preload.js"
   cp -a runtime "$pkgdir/usr/lib/dsh-desktop/runtime"
   cd linux

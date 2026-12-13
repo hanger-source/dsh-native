@@ -69,9 +69,10 @@ final class Runtime {
         }
     }
 
-    func command(_ action: String, channel: String? = nil) {
+    func command(_ action: String, channel: String? = nil, values: [String: Any] = [:]) {
         guard let process, process.isRunning, let input, !stopping else { return }
-        var command = ["action": action]
+        var command = values
+        command["action"] = action
         if let channel { command["channel"] = channel }
         do {
             var data = try JSONSerialization.data(withJSONObject: command)

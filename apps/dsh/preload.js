@@ -3,6 +3,8 @@
   const pending = new Map()
   const listeners = new Set()
   const channelListeners = new Set()
+  const shortcutListeners = new Set()
+  const keyboardListeners = new Set()
   let sequence = 0
   let snapshot = { phase: 'idle', channel: 'stable' }
   let changing = false
@@ -28,6 +30,21 @@
   }
   Object.defineProperty(window, '__dshNative', { value: Object.freeze({
     receive(message) {
+      if (message.shortcutSnapshot) {
+        for (const listener of shortcutListeners) listener(message.shortcutSnapshot)
+        return
+      }
+      if (message.keyboard) {
+        let target = document.activeElement
+        while (target?.shadowRoot?.activeElement) target = target.shadowRoot.activeElement
+        const input = { ...message.keyboard }
+        if (target?.matches('iframe[data-sidebar-browser-frame], iframe[data-html-preview]') && target.name) {
+          input.kind = 'iframe'
+          input.frameName = target.name
+        }
+        for (const listener of keyboardListeners) listener(input)
+        return
+      }
       if (message.event) { snapshot = message.event; publish(); return }
       const operation = pending.get(message.id)
       if (!operation) return
@@ -38,6 +55,16 @@
   }) })
   Object.defineProperty(window, 'dshDesktop', { value: Object.freeze({
     protocolVersion: 1,
+    keyboard: Object.freeze({
+      subscribe: subscribe(keyboardListeners),
+      closeWindow: revision => request('closeWindow', { revision }),
+    }),
+    shortcuts: Object.freeze({
+      get: definitions => request('shortcuts', { operation: 'get', definitions }),
+      edit: (edit, revision) => request('shortcuts', { operation: 'edit', edit, revision }),
+      subscribe: subscribe(shortcutListeners),
+      recording: active => request('recording', { active }),
+    }),
     updates: Object.freeze({
       status: async () => { snapshot = await request('status'); return presentation() },
       open: () => request('open'),

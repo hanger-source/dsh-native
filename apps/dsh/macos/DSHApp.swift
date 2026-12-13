@@ -1,7 +1,14 @@
 import AppKit
 import WebKit
 
-final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+final class WindowControls: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === self ? nil : hit
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private let runtime = Runtime()
     private var window: NSWindow!
     private var web: WKWebView!
@@ -18,17 +25,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var channelRequest: Int?
     private var loaded = false
     private var failed = false
+    private var windowControls: WindowControls!
+    private var mouseMonitor: Any?
+    private var mouseDown: NSEvent?
+    private var keyboard: DesktopKeyboard!
     private let smoke = CommandLine.arguments.contains("--smoke-test")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         buildMenu()
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 820),
-                          styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.title = "DeepSeek Harness"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.delegate = self
         window.setFrameAutosaveName("DSHMainWindow")
+        let content = NSVisualEffectView(frame: window.contentView!.bounds)
+        content.material = .sidebar
+        content.blendingMode = .behindWindow
+        content.autoresizingMask = [.width, .height]
+        window.contentView = content
         let config = WKWebViewConfiguration()
         do {
+            let windowSource = try String(contentsOf: Bundle.main.resourceURL!.appendingPathComponent("window.js"), encoding: .utf8)
+            config.userContentController.addUserScript(WKUserScript(source: windowSource, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             let source = try String(contentsOf: Bundle.main.resourceURL!.appendingPathComponent("preload.js"), encoding: .utf8)
             config.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             config.userContentController.addUserScript(WKUserScript(source: """
@@ -52,7 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         web.autoresizingMask = [.width, .height]
         web.navigationDelegate = self
         web.uiDelegate = self
-        web.underPageBackgroundColor = .windowBackgroundColor
+        web.underPageBackgroundColor = .clear
+        web.setValue(false, forKey: "drawsBackground")
         window.contentView!.addSubview(web)
         statusPanel = NSVisualEffectView(frame: window.contentView!.bounds)
         statusPanel.autoresizingMask = [.width, .height]
@@ -82,8 +107,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             status.widthAnchor.constraint(equalTo: stack.widthAnchor),
             width,
         ])
+        // 保留 AppKit 按钮本身的行为，将其放到官方布局预留的 48px 顶部区域。
+        windowControls = WindowControls(frame: NSRect(x: 0, y: content.bounds.height - 48, width: 80, height: 48))
+        windowControls.autoresizingMask = [.minYMargin]
+        content.addSubview(windowControls)
+        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            if event.window === self?.window { self?.mouseDown = event }
+            return event
+        }
         window.center()
         window.makeKeyAndOrderFront(nil)
+        layoutWindowControls()
+        keyboard = DesktopKeyboard(window: window) { [weak self] input in self?.sendBridge(["keyboard": input]) }
         NSApp.activate(ignoringOtherApps: true)
         runtime.onEvent = { [weak self] event in self?.receive(event) }
         runtime.start()
@@ -152,6 +187,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             spinner.startAnimation(nil)
             statusPanel.isHidden = false
             web.load(URLRequest(url: url))
+        case "shortcuts":
+            guard let snapshot = event["snapshot"] as? [String: Any] else { return }
+            keyboard.revision = snapshot["revision"] as? String
+            keyboard.bindings = event["bindings"] as? [[String: Any]] ?? []
+            sendBridge(["shortcutSnapshot": snapshot])
+        case "bridge": sendBridge(event)
         case "error": showError(event["message"] as? String ?? "运行时错误")
         case "update":
             update = event
@@ -187,8 +228,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             window.appearance = source == "system" ? nil : NSAppearance(named: source == "dark" ? .darkAqua : .aqua)
             return
         }
+        if action == "drag" {
+            guard let event = mouseDown, NSEvent.pressedMouseButtons & 1 != 0,
+                  ProcessInfo.processInfo.systemUptime - event.timestamp < 1 else { return }
+            mouseDown = nil
+            if event.clickCount == 2 {
+                switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+                case "Minimize": window.performMiniaturize(nil)
+                case "None": break
+                default: window.performZoom(nil)
+                }
+            } else {
+                window.performDrag(with: event)
+            }
+            return
+        }
         guard let id = body["id"] as? Int else { return }
         switch action {
+        case "shortcuts": runtime.command("shortcuts", values: body)
+        case "recording":
+            guard let active = body["active"] as? Bool else {
+                sendBridge(["id": id, "error": "无效快捷键录制状态"]); return
+            }
+            keyboard.recording = active
+            sendBridge(["id": id])
+        case "closeWindow":
+            guard let revision = body["revision"] as? String, revision == keyboard.revision else {
+                sendBridge(["id": id, "error": "快捷键配置已变化"]); return
+            }
+            sendBridge(["id": id])
+            window.performClose(nil)
         case "status": sendBridge(["id": id, "value": update])
         case "open": openRequests.append(id); showUpdate()
         case "channel":
@@ -206,6 +275,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         default: sendBridge(["id": id, "error": "未知原生操作"])
         }
     }
+
+    private func syncFullscreen() {
+        let fullscreen = window.styleMask.contains(.fullScreen)
+        windowControls.isHidden = fullscreen
+        web.evaluateJavaScript("document.documentElement.toggleAttribute('data-fullscreen', \(fullscreen))", completionHandler: nil)
+        if !fullscreen { layoutWindowControls() }
+    }
+
+    private func layoutWindowControls() {
+        for (index, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
+            guard let button = window.standardWindowButton(kind) else { continue }
+            if button.superview !== windowControls {
+                button.removeFromSuperview()
+                windowControls.addSubview(button)
+            }
+            button.setFrameOrigin(NSPoint(x: 16 + CGFloat(index) * 20, y: 24 - button.frame.height / 2))
+        }
+    }
+
+    func windowDidResize(_ notification: Notification) { if windowControls != nil { layoutWindowControls() } }
+    func windowDidResignKey(_ notification: Notification) { keyboard?.releaseKeys() }
+    func windowDidEnterFullScreen(_ notification: Notification) { syncFullscreen() }
+    func windowDidExitFullScreen(_ notification: Notification) { syncFullscreen() }
 
     private func showError(_ message: String) {
         failed = true
@@ -307,18 +399,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { showError(error.localizedDescription) }
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { keyboard.reset() }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { showError("页面进程退出，请重新启动。") }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard !failed else { return }
         loaded = true
         spinner.stopAnimation(nil)
         statusPanel.isHidden = true
+        syncFullscreen()
         guard smoke else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-            webView.evaluateJavaScript("JSON.stringify({text:document.body.innerText,carrier:window.dshDesktop?.protocolVersion})") { value, error in
+            webView.evaluateJavaScript("JSON.stringify({text:document.body.innerText,carrier:window.dshDesktop?.protocolVersion,desktop:document.documentElement.dataset.platform === 'darwin' && !!document.querySelector('[data-window-drag]')})") { value, error in
                 if error == nil, let json = value as? String, let data = json.data(using: .utf8),
                    let result = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                   result["carrier"] as? Int == 1, let text = result["text"] as? String,
+                   result["carrier"] as? Int == 1, result["desktop"] as? Bool == true, let text = result["text"] as? String,
                    text.trimmingCharacters(in: .whitespacesAndNewlines).count >= 20 {
                     print("DSH_DESKTOP_SMOKE_OK")
                 } else { self.failed = true; fputs("页面没有渲染可见内容\n", stderr) }

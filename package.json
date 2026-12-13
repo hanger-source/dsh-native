@@ -1,6 +1,6 @@
 {
   "name": "dsh-native",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "macOS 与 Linux 原生 Harness 壳，以及独立发布的余量和 Node REPL 插件",
   "license": "MIT",
   "private": true,
@@ -17,7 +17,7 @@
     "plugins/node-repl"
   ],
   "scripts": {
-    "check": "node scripts/check-package.mjs && npm --prefix plugins/quota-monitor run check && npm --prefix plugins/node-repl run check && node --check apps/dsh/runtime.mjs && node --check apps/dsh/npm-progress.mjs && node --check apps/dsh/preload.js && node --check apps/dsh/macos/build.mjs",
+    "check": "node scripts/check-package.mjs && npm --prefix plugins/quota-monitor run check && npm --prefix plugins/node-repl run check && node --check apps/dsh/runtime.mjs && node --check apps/dsh/npm-progress.mjs && node --check apps/dsh/shortcuts.mjs && node --check apps/dsh/preload.js && node --check apps/dsh/macos/window.js && node --check apps/dsh/macos/build.mjs",
     "check:node-repl-runtime": "node scripts/check-node-repl-runtime.mjs",
     "verify:official": "node scripts/verify-plugins.mjs"
   }
