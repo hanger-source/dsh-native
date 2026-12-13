@@ -143,9 +143,9 @@ class Desktop(Gtk.Application):
             self.updating_channel = False
             self.check_button.set_sensitive(phase != "installing")
             self.update_label.set_text(f"Harness {event['currentVersion']}")
-            labels = {"available": "有可用更新", "downloading": "正在下载更新…", "ready": "重启并更新…", "installing": "正在更新…", "error": "更新失败"}
+            labels = {"checking": "正在检查更新…", "available": "有可用更新", "downloading": "正在下载更新…", "ready": "重启并更新…", "installing": "正在更新…", "error": "更新失败"}
             self.update_button.set_label(labels.get(phase, "检查更新…"))
-            self.update_button.set_visible(phase in labels)
+            self.update_button.set_visible(phase in labels and (phase != "checking" or self.manual_check))
             if self.manual_check and phase != "checking":
                 self.manual_check = False
                 self.show_update()

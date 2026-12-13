@@ -116,9 +116,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 item.state = (item.representedObject as? String) == (event["channel"] as? String) ? .on : .off
                 item.isEnabled = !["checking", "downloading", "ready", "installing"].contains(phase)
             }
-            let titles = ["available": "有可用更新", "downloading": "正在下载更新…", "ready": "重启并更新…", "installing": "正在更新…", "error": "更新失败"]
+            let titles = ["checking": "正在检查更新…", "available": "有可用更新", "downloading": "正在下载更新…", "ready": "重启并更新…", "installing": "正在更新…", "error": "更新失败"]
             updateButton.title = titles[phase] ?? "检查更新…"
-            updateButton.isHidden = titles[phase] == nil
+            updateButton.isHidden = titles[phase] == nil || (phase == "checking" && !manualCheck)
             if manualCheck && phase != "checking" {
                 manualCheck = false
                 showUpdate()
