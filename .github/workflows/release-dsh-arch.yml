@@ -39,6 +39,7 @@ jobs:
         timeout-minutes: 35
         run: |
           /usr/lib/dsh-desktop/node/bin/node tests/desktop/runtime.integration.mjs /usr/lib/dsh-desktop
+          /usr/lib/dsh-desktop/node/bin/node tests/desktop/runtime.failure.integration.mjs /usr/lib/dsh-desktop
       - name: Verify real DSH process and native WebKit page
         timeout-minutes: 4
         run: |

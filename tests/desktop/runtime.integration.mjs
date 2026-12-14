@@ -55,6 +55,10 @@ try {
   const oldPid = runtime.server.pid
   await runtime.command({ action: 'download' })
   assert.equal(runtime.status.phase, 'ready', JSON.stringify(runtime.status))
+  const progress = events.filter(event => event.type === 'update' && event.phase === 'downloading' && Number.isFinite(event.percent))
+  assert.ok(progress.some(event => event.percent > 0 && event.percent < 100), '真实核心安装必须报告中间进度，不能始终为 0%')
+  assert.ok(events.some(event => event.type === 'update' && event.phase === 'verifying'), '下载完成后必须进入版本核验阶段')
+  console.log(`已观察到真实安装进度：${progress[0].percent}% → ${progress.at(-1).percent}%，随后进入版本核验。`)
   console.log('下载和版本核验完成，正在切换底层服务。')
   assert.equal(runtime.server.pid, oldPid, '下载不应中断当前服务')
   await pageWithCookie(initial, cookie)

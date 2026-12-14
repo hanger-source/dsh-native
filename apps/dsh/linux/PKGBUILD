@@ -1,6 +1,6 @@
 pkgname=dsh-desktop
-pkgver=0.4.1
-pkgrel=2
+pkgver=0.4.2
+pkgrel=1
 pkgdesc='DeepSeek Harness native GTK4/WebKitGTK desktop, without bundled Hang plugins'
 arch=('x86_64')
 url='https://github.com/hanger-source/dsh-native'
