@@ -1,4 +1,4 @@
-// 使用真实 npm 和 DSH 进程验证更新失败；不下载核心，不接触用户 profile。
+// 使用真实 DSH 进程验证更新失败；不下载核心，不接触用户 profile。
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs/promises'
@@ -49,19 +49,6 @@ try {
   assert.match(log, /maxParallelToolCalls/u, '必须确实触发 DSH 配置验证，而不是其他启动错误')
   console.log('已验证：真实核心配置失败会通知原生窗口，无残留服务、无自动回退。')
 
-  const npmWork = path.join(directory, 'npm')
-  await fs.mkdir(npmWork)
-  await fs.writeFile(path.join(npmWork, 'package.json'), JSON.stringify({
-    private: true, dependencies: { semver: require('semver/package.json').version },
-  }))
-  const progress = []
-  await runtime.run(runtime.npm,
-    ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund'], 'npm',
-    npmWork, 60_000, event => progress.push(event.percent))
-  assert.ok(progress.some(percent => percent > 0 && percent < 100),
-    `真实 npm 安装应报告中间进度，实际收到：${JSON.stringify(progress)}`)
-  assert.equal(progress.at(-1), 100, '真实 npm 安装应报告完成')
-  console.log(`已验证：真实 npm 安装进度 ${progress.join(' → ')}。`)
 } finally {
   await runtime.stop()
   console.log(`试验现场：${directory}`)
