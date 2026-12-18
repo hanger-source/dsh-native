@@ -12,11 +12,11 @@ license: MIT
 
 ## 1. 确认工具已开启
 
-先看当前可用工具里有没有 `session_send_message`。有就直接进入第 2 步，不用再查配置。当前这台 Mac 的 `desktop` profile 已开启（`~/.dsh/profiles/desktop/cordis.patch.yml` 的 `tool-session-control` 为 `disabled: false`）。
+先看当前可用工具里有没有 `session_send_message`。有就直接进入第 2 步，不用再查配置。
 
 没有这个工具但 Hang 要你用它或要开启它时，它是 profile 级开关，默认关闭，也不按会话单独设置：
 
-- 配置文件是 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`；`$DSH_HOME` 默认 `~/.dsh`，当前 DSH Desktop 的 profile 是 `desktop`。
+- 配置文件是 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`；`$DSH_HOME` 默认 `~/.dsh`，`<profile>` 用正在使用的 DSH profile 名（可用 `$DSH_PROFILE` 确认，DSH Desktop 通常是 `desktop`）。
 - 保留文件原有内容，确保有这一项（已有就确认是 `disabled: false`，不要重复添加）：
 
 ```yaml
@@ -24,7 +24,7 @@ license: MIT
   disabled: false
 ```
 
-- 改完需要重启这个 profile；DSH Desktop 由 Electron 管理，退出并重开应用后，在新会话的工具表里看到 `session_send_message` 才算生效。`dsh --profile desktop --dump-config` 会拒绝 desktop profile，不要拿它验证。
+- 改完需要重启这个 profile；DSH Desktop 由 Electron 管理，退出并重开应用后，在新会话的工具表里看到 `session_send_message` 才算生效。若 profile 由桌面应用独占管理，CLI 的 `--dump-config` 可能拒绝它，别把那个报错当配置失败。
 - 该工具只存在于 Web 组合（例如 `desktop` / `web`）；`headless`、`sdk`、`sdk-minimal`、`acp` 的 profile 没有 Session 控制器，配了也不会出现。
 - 开启后这个 profile 里任何能看见它的 Agent 都能给任意普通会话发消息；只在用户要求时开。它没有其它 Config 字段。
 
@@ -58,4 +58,4 @@ python3 "$HOME/.agents/skills/dsh-session-message/scripts/find_session.py" 安�
 - 常见拒绝：`SESSION_MESSAGE_SELF` 是发给了自己；`SESSION_MESSAGE_ARCHIVED` 是目标已归档；`SESSION_MESSAGE_SUBAGENT_OWNED` 是目标属于 subagent，应改用自己 subagent 树内的 `send_message`；`session/not-found` 是 sessionId 不对，回到第 2 步重查。
 - 只有文本，不能带附件；接收方看到的是 `Session <你所在会话的 id> sent a message: ...`，发送者身份由运行时给出，无法覆盖。
 
-这份流程依据编写时安装的 DSH 0.3.0-rc.2：`session-control` 用户文档和 `@deepseek-ai/dsh-tool-session-control` 的 README。若升级后工具名、配置或错误码变了，载入 `dsh-doc` 核对安装版本并更新本 skill。
+这份流程依据 DSH 0.3.0-rc.2：`session-control` 用户文档和 `@deepseek-ai/dsh-tool-session-control` 的 README。若升级后工具名、配置或错误码变了，载入 `dsh-doc` 核对安装版本并更新本 skill。
